@@ -1,6 +1,9 @@
 #!/bin/sh
 # Builds only; never starts containers, pushes images or changes Git.
 set -eu
+# git archive extraction must preserve readable files/traversable directories.
+# mktemp still keeps the enclosing build directory private (0700).
+umask 022
 cd "$(dirname "$0")/.."
 if [ "$#" -ne 1 ]; then
     echo "Usage: NODE_IMAGE=tag@sha256:... CADDY_IMAGE=tag@sha256:... TARGET_PLATFORM=linux/amd64 sh infra/build-image.sh FULL_COMMIT_SHA" >&2

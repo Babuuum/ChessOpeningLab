@@ -36,6 +36,14 @@ COPY infra/check-runtime-tools.sh /usr/local/bin/check-runtime-tools
 RUN sh /usr/local/bin/check-runtime-tools
 USER 10001:10001
 WORKDIR /usr/share/caddy
+# Fail the build as the actual runtime user, including nested static files.
+RUN test "$(id -u)" = 10001 && \
+    test -r /etc/caddy/Caddyfile && \
+    test -r /usr/local/bin/check-runtime-tools && \
+    test -r /usr/share/caddy/index.html && \
+    sh /usr/local/bin/check-runtime-tools && \
+    find /usr/share/caddy -exec sh -ec 'for path do test -r "$path"; if test -d "$path"; then test -x "$path"; fi; done' sh {} + && \
+    caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
     CMD ["curl", "--fail", "--silent", "--show-error", "--max-time", "3", "http://127.0.0.1:8080/healthz"]

@@ -1,6 +1,8 @@
 """Offline regression checks; Docker is mocked, no containers or ports are used."""
 import importlib.util
 import json
+import os
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -27,6 +29,68 @@ class RuntimeGuardTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0 if tool is None else 1, tool)
                 if tool:
                     binary.unlink()
+
+
+class BuildContextTests(unittest.TestCase):
+    def test_build_context_is_readable_under_strict_parent_umask(self):
+        # Real git archive + extraction; only Docker is stubbed (no daemon/network).
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            repo = root / 'repo'
+            repo.mkdir()
+            (repo / 'infra').mkdir()
+            shutil.copyfile(ROOT / 'build-image.sh', repo / 'infra' / 'build-image.sh')
+            files = ('Dockerfile', 'infra/Caddyfile', 'infra/check-runtime-tools.sh',
+                     'frontend/src/openings/data.json',
+                     'frontend/data/chess-openings/source.lock.json',
+                     'frontend/public/nested/asset.svg')
+            for name in files:
+                path = repo / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('fixture\n')
+            def git(*args):
+                return subprocess.check_output(['git', '-C', str(repo), *args], text=True).strip()
+            git('init', '-q')
+            git('add', '--', 'infra/build-image.sh', *files)
+            git('-c', 'user.name=Release test', '-c', 'user.email=release-test@example.invalid',
+                '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'fixture')
+            revision = git('rev-parse', 'HEAD')
+            bindir = root / 'bin'
+            bindir.mkdir()
+            docker = bindir / 'docker'
+            docker.write_text("""#!/bin/sh
+case "$1 $2" in
+  'info ') exit 0 ;;
+  'image inspect')
+    case \"$*\" in *--format*) printf '%s\\n' 'sha256:test-fixture'; exit 0;; *) exit 1;; esac
+    ;;
+  'build --pull')
+    for arg do context=$arg; done
+    printf '%s' "$context" > "$CONTEXT_RECEIPT"
+    exec python3 - "$context" <<'PYCODE'
+import pathlib, stat, sys
+root = pathlib.Path(sys.argv[1])
+assert stat.S_IMODE(root.parent.stat().st_mode) == 0o700, 'Build parent must stay private'
+for path in [root, *root.rglob('*')]:
+    mode = stat.S_IMODE(path.stat().st_mode)
+    if not mode & stat.S_IROTH or (path.is_dir() and not mode & stat.S_IXOTH):
+        raise SystemExit(f'Not readable/traversable by runtime UID: {path.relative_to(root)} {mode:o}')
+PYCODE
+    ;;
+  *) exit 2 ;;
+esac
+""")
+            docker.chmod(0o755)
+            receipt = root / 'context-path'
+            env = {**os.environ, 'PATH': str(bindir) + os.pathsep + os.environ['PATH'],
+                   'CONTEXT_RECEIPT': str(receipt), 'TARGET_PLATFORM': 'linux/amd64',
+                   'NODE_IMAGE': 'node:22.23.5-bookworm-slim@sha256:' + 'a' * 64,
+                   'CADDY_IMAGE': 'caddy:2.11.9-alpine@sha256:' + 'b' * 64}
+            result = subprocess.run(['sh', '-c', 'umask 077; exec sh "$1" "$2"',
+                                     'sh', str(repo / 'infra' / 'build-image.sh'), revision],
+                                    env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertFalse(Path(receipt.read_text()).exists(), 'Temporary context must be cleaned')
 
 
 class BundleTests(unittest.TestCase):
