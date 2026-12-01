@@ -3,3 +3,5 @@
 .catalog{margin:24px 0}.catalog input{display:block;width:100%;font:inherit;padding:10px;border:1px solid #ccd6c9;border-radius:6px;margin-top:8px}.catalog-list{display:grid;gap:6px;max-height:320px;overflow:auto;margin-top:12px}.catalog-list button{text-align:left;overflow-wrap:anywhere}.catalog-list b{margin-right:8px}.catalog-list small{display:block;color:#7c8778;margin-top:5px}.continuations,.page-actions{display:flex;gap:6px;flex-wrap:wrap}.training-picker{max-width:850px;margin:auto}.page-title{gap:12px;flex-wrap:wrap}.training-info h2,.analysis h3{overflow-wrap:anywhere}
 
 .catalog-list article{border:1px solid #d8dfd5;border-radius:8px;padding:12px;min-width:0;overflow-wrap:anywhere}.catalog-list h3{margin:0}.catalog-variant{padding:12px 0;border-top:1px solid #d8dfd5}.catalog summary{cursor:pointer;padding:12px 0}
+
+.all-moves-toggle{width:100%;margin-bottom:10px}.all-moves-toggle[aria-pressed=true]{background:#e6eedf;border-color:#78946b}.board-guide{margin:0 4px 12px;line-height:1.6}

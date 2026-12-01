@@ -36,6 +36,7 @@ test('O05 training rejects wrong/illegal moves, completes, restarts and switches
   await page.getByRole('button', { name: /Тренировать/ }).click();
   await page.getByRole('searchbox', { name: 'Поиск по названию или ECO' }).fill('C60 Ruy Lopez');
   await page.getByRole('button', { name: 'Тренировать C60 Ruy Lopez', exact: true }).click();
+  await page.getByRole('button', { name: 'Показать все ходы', exact: true }).click();
   const before = await page.getByTestId('fen').textContent();
   await move(page, 'e2', 'e5', isMobile);
   await expect(page.getByRole('alert')).toContainText('Нелегальный');

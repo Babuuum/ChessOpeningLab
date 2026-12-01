@@ -1,6 +1,17 @@
 import { test, expect, type Page } from '@playwright/test';
 async function square(page:Page, name:string) { return page.locator(`[data-square="${name}"]`).first(); }
 async function tapSquare(page:Page,name:string,touch:boolean){const cell=await square(page,name); if(touch) await cell.tap();else await cell.click();}
+async function recordPromotionFocus(page: Page, stage: string) {
+  const focus = await page.evaluate(() => {
+    const active = document.activeElement as HTMLElement | null;
+    return { tag: active?.tagName, testid: active?.getAttribute('data-testid'),
+      label: active?.getAttribute('aria-label') || active?.textContent?.slice(0, 60),
+      boardContainsFocus: !!document.querySelector('[data-testid="board"]')?.contains(active),
+      dialogContainsFocus: !!document.querySelector('[role="dialog"]')?.contains(active) };
+  });
+  await test.info().attach(`promotion-focus-${stage}`, { body: JSON.stringify(focus), contentType: 'application/json' });
+  return focus;
+}
 test.beforeEach(async({page})=>{await page.goto('/');await page.getByRole('button',{name:/Исследовать/}).click();});
 test('C06-C10 selection, preview, move, history and side reset',async({page,isMobile})=>{
   const fen=page.getByTestId('fen'); const initial=await fen.textContent();
@@ -30,6 +41,7 @@ test('C11 responsive layout and training catalog',async({page})=>{
 });
 test('C11 mouse drag plays e4',async({page,isMobile})=>{
   test.skip(isMobile,'Mouse hardware scenario: mobile uses touch in C06-C10');
+  await page.getByRole('button', {name:'Показать все ходы',exact:true}).click();
   await (await square(page,'e2')).scrollIntoViewIfNeeded();
   const from=await (await square(page,'e2')).boundingBox(),to=await (await square(page,'e4')).boundingBox();
   await page.mouse.move(from!.x+from!.width/2,from!.y+from!.height/2);await page.mouse.down();
@@ -37,13 +49,21 @@ test('C11 mouse drag plays e4',async({page,isMobile})=>{
   await expect(page.getByTestId('game-status')).toHaveText('Ход чёрных');
 });
 for (const piece of ['Ферзь','Ладья','Слон','Конь']) test(`C04 promotion UI chooses ${piece}`,async({page,isMobile})=>{
+  await page.getByRole('button', {name:'Показать все ходы',exact:true}).click();
+  // Deterministic stress case: an outside control has focus before touch/click.
+  await page.getByRole('button', {name:'Скрыть все ходы',exact:true}).focus();
+  await recordPromotionFocus(page, 'before-board-input');
   for(const [from,to] of [['a2','a4'],['h7','h5'],['a4','a5'],['h5','h4'],['a5','a6'],['h4','h3'],['a6','b7'],['h3','g2'],['b7','a8']]){
+    if (to === 'a8') expect((await recordPromotionFocus(page, 'before-dialog')).boardContainsFocus).toBe(true);
     await tapSquare(page,from,isMobile);await tapSquare(page,to,isMobile);
   }
   await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('button').first()).toBeFocused();
+  expect((await recordPromotionFocus(page, 'opened')).dialogContainsFocus).toBe(true);
   const before=await page.getByTestId('fen').textContent();
   await page.getByRole('button',{name:piece,exact:true}).click();
   await expect(page.getByRole('dialog')).not.toBeVisible();
+  await recordPromotionFocus(page, 'closed');
   await expect(page.getByTestId('board')).toBeFocused();
   const symbol:Record<string,string>={'Ферзь':'Q','Ладья':'R','Слон':'B','Конь':'N'};
   await expect(page.getByTestId('fen')).toContainText(`${symbol[piece]}nbqkbnr`);

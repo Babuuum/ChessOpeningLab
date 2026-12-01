@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Chessboard } from 'react-chessboard';
 import type { Square } from 'chess.js';
 import { candidates, createGame, navigate, play, position, preview, restart, status, type Promotion } from './chess/core';
+
+import { boardHighlights } from './chess/highlights';
 
 import type { Opening } from './openings/import';
 import { openingIndex } from './openings/catalog';
@@ -15,6 +17,7 @@ export default function App() {
   const [trainingLine, setTrainingLine] = useState<Opening | null>(null);
   const [catalogOpen, setCatalogOpen] = useState(false);
   const plan = useMemo(() => trainingLine ? trainingPlan(openingIndex, trainingLine) : null, [trainingLine]);
+  const [allMoves, setAllMoves] = useState(false);
   const [selected, setSelected] = useState<Square | null>(null);
   const [promotion, setPromotion] = useState<{ from: Square; to: Square } | null>(null);
   const boardRef = useRef<HTMLDivElement>(null);
@@ -26,6 +29,7 @@ export default function App() {
   const progress = mode === 'explore' && explorationLine ? openingProgress(openingIndex, explorationLine, game) : null;
   const complete = training && trainingComplete(plan!, state);
   const hints = selected ? preview(state, selected) : null;
+  const highlights = useMemo(() => boardHighlights(state, selected, allMoves), [state, selected, allMoves]);
   const [notice, setNotice] = useState('');
   const clear = () => { setSelected(null); setPromotion(null); setNotice(''); };
   useEffect(() => {
@@ -99,6 +103,8 @@ export default function App() {
     if (training && (complete || state.cursor !== state.moves.length)) return commitMove(from, to);
     const options = candidates(state, from, to);
     if (options.some(m => m.promotion)) {
+      // Real board pointer input focuses the board first; DOM/assistive clicks
+      // can still preserve an explicitly focused external control.
       // Capture before the background becomes inert. A piece node may be
       // replaced/reused on promotion, so board interactions return to the board.
       const active = document.activeElement;
@@ -118,32 +124,20 @@ export default function App() {
     setSelected(selected === square ? null : game.get(square) ? square : null);
     setNotice('');
   }
-  const squareStyles: Record<string, CSSProperties> = {};
-  if (selected) squareStyles[selected] = { outline: '3px solid #f4bf57', outlineOffset: '-3px' };
-  hints?.moves.forEach(move => {
-    const capture = move.isCapture() || move.isEnPassant();
-    const red = hints.color === 'red';
-    squareStyles[move.to] = {
-      background: capture ? `radial-gradient(circle, transparent 53%, ${red ? '#d52d46' : '#1971d9'} 55%, ${red ? '#d52d46' : '#1971d9'} 68%, transparent 70%)`
-        : red ? 'linear-gradient(45deg, transparent 36%, #d52d46cc 37%, #d52d46cc 63%, transparent 64%), linear-gradient(-45deg, transparent 36%, #d52d46cc 37%, #d52d46cc 63%, transparent 64%)'
-        : 'radial-gradient(circle, #1971d9d9 22%, transparent 24%)',
-      ...(hints.hypothetical ? { outline: '3px dotted #8a691f', outlineOffset: '-4px' } : {}),
-      ...(capture ? { outline: `3px ${red ? 'dashed' : 'solid'} ${red ? '#d52d46' : '#1971d9'}`, outlineOffset: '-4px' } : {}),
-    };
-  });
   return <div className="shell">
     <div inert={!!promotion}>
     <header><a href="#" onClick={e => { e.preventDefault(); clear(); setMode('home'); }} className="brand"><span className="brand-icon">♞</span><span>ChessOpening <b>Lab</b><small>Лаборатория дебютов</small></span></a><span className="badge">CHESS CORE · MVP</span></header>
     <div className="banner">Место для будущего баннера</div>
     {mode === 'home' ? <main className="home"><div className="eyebrow">ОТ ПЕРВОГО ХОДА К ПОНИМАНИЮ</div><h1>Каждый ход —<br/><em>новая возможность.</em></h1><p>Исследуйте позиции и проверяйте идеи на интерактивной доске.</p><div className="mode-grid"><button className="mode-card" onClick={() => freeExplore(true)}><span>01 / СВОБОДНАЯ ДОСКА</span><h2>Исследовать ↗</h2><p>Легальные ходы, варианты и история партии.</p></button><button className="mode-card secondary" onClick={chooseTraining}><span>02 / ДЕБЮТНОЕ ДЕРЕВО</span><h2>Тренировать ↗</h2><p>Выберите реальную линию и отработайте её за обе стороны.</p></button></div></main>
     : mode === 'training' && !trainingLine ? <main className="training-picker"><h1>Тренировка дебютов</h1><p>Выберите линию. Соперник отвечает только ходами из дерева; цель — её конечная позиция.</p><label className="side-label">Ваша сторона<select aria-label="Ваша сторона" value={state.side} onChange={e => { setState(createGame(e.target.value as 'w'|'b')); clear(); }}><option value="w">Белые</option><option value="b">Чёрные</option></select></label><OpeningCatalog onSelect={begin} /><button onClick={() => freeExplore(true)}>Перейти к исследованию</button></main>
-    : <main><div className="page-title"><div><div className="eyebrow">СВОБОДНАЯ ДОСКА</div><h1>{training ? 'Тренировка' : 'Исследование'}</h1></div><div className="page-actions"><button onClick={() => setCatalogOpen(!catalogOpen)}>Каталог</button><button onClick={chooseTraining}>Тренировка ↗</button>{training && <button onClick={() => freeExplore()}>Исследовать позицию</button>}{explorationLine && <button onClick={() => freeExplore()}>Свободная доска</button>}</div></div><div className="workspace"><section className="board-panel" aria-label="Шахматная доска"><div className="board-top"><span>◉ {state.side === 'w' ? 'Чёрные' : 'Белые'}</span><span>{training ? 'Ответы из дерева' : 'Исследуйте обе стороны'}</span></div><div className="board" data-testid="board" ref={boardRef} tabIndex={-1}><Chessboard options={{id:'explore-board', position:game.fen(), boardOrientation:state.side === 'w' ? 'white' : 'black', squareStyles,
+    : <main><div className="page-title"><div><div className="eyebrow">СВОБОДНАЯ ДОСКА</div><h1>{training ? 'Тренировка' : 'Исследование'}</h1></div><div className="page-actions"><button onClick={() => setCatalogOpen(!catalogOpen)}>Каталог</button><button onClick={chooseTraining}>Тренировка ↗</button>{training && <button onClick={() => freeExplore()}>Исследовать позицию</button>}{explorationLine && <button onClick={() => freeExplore()}>Свободная доска</button>}</div></div><div className="workspace"><section className="board-panel" aria-label="Шахматная доска"><div className="board-top"><span>◉ {state.side === 'w' ? 'Чёрные' : 'Белые'}</span><span>{training ? 'Ответы из дерева' : 'Исследуйте обе стороны'}</span></div><button className="all-moves-toggle" aria-pressed={allMoves} onClick={() => setAllMoves(value => !value)}>{allMoves ? 'Скрыть все ходы' : 'Показать все ходы'}</button><div className="board" data-testid="board" ref={boardRef} tabIndex={-1}
+      onPointerDownCapture={() => boardRef.current?.focus({ preventScroll: true })}><Chessboard options={{id:'explore-board', position:game.fen(), boardOrientation:state.side === 'w' ? 'white' : 'black', squareStyles:highlights.styles,
       darkSquareStyle:{backgroundColor:'#6b8b7f'}, lightSquareStyle:{backgroundColor:'#ebeee3'},
       onSquareClick:({square}) => select(square as Square),
       canDragPiece:({square}) => !promotion && !game.isGameOver() && !complete && (!training || (state.cursor === state.moves.length && game.turn() === state.side)) && game.get(square as Square)?.color === game.turn(),
       onPieceDrag:({square}) => { setSelected(square as Square); setNotice(''); },
       onPieceDrop:({sourceSquare,targetSquare}) => targetSquare ? attempt(sourceSquare as Square,targetSquare as Square) : false,
-    }}/></div><div className="board-top"><span>◉ {state.side === 'w' ? 'Белые' : 'Чёрные'}</span><span>Ваша сторона</span></div><div className="legend"><span>🔵 ● Союзные</span><span>🔴 × Соперник</span><span>◯ Взятие</span></div></section>
+    }}/></div><div className="board-top"><span>◉ {state.side === 'w' ? 'Белые' : 'Чёрные'}</span><span>Ваша сторона</span></div><div className="legend"><span>🔵 ● Союзные</span><span>{allMoves ? '🔴 ● Соперник' : '🔴 × Соперник'}</span><span>◯ Взятие</span></div><p className="muted board-guide" aria-live="polite">{allMoves ? 'Все ходы: слева синие — союзные, справа красные — соперника. Точка — перемещение, кольцо — взятие. Внешний пунктир — условный preview: сейчас этот ход недоступен.' : 'Подсказки ходов показываются для выбранной фигуры.'} {highlights.conditionalSuppressed && 'Шах: доступны только легальные ответы стороны под шахом; условный preview другой стороны скрыт.'} {training && 'Подсветка показывает шахматные ходы; тренировка принимает только пути к выбранной линии.'} Красный ореол — король под шахом или матом.</p></section>
     <aside><section className="card"><div className="eyebrow">ПОЗИЦИЯ</div><h2 role="status" aria-label="Статус партии" data-testid="game-status">{status(game)}</h2><label className="side-label">Ваша сторона<select aria-label="Ваша сторона" value={state.side} onChange={e => { reset(e.target.value as 'w'|'b'); }}><option value="w">Белые</option><option value="b">Чёрные</option></select></label><p className="muted">Смена стороны начинает новую партию.</p><div className="hint" data-testid="preview-info" data-preview-kind={hints ? hints.hypothetical ? 'conditional' : 'legal' : 'none'}>{hints ? `${hints.color === 'blue' ? 'Синие ● — союзная фигура.' : 'Красные × — фигура соперника.'} ${hints.hypothetical ? 'Предварительный просмотр при условной передаче хода. Эти ходы сейчас недоступны; пунктир — условный просмотр, не рекомендация линии и не карта атак.' : 'Легальные ходы текущей стороны.'}` : training ? 'Выберите свою фигуру. За соперника отвечает дебютное дерево.' : 'Выберите фигуру, чтобы увидеть доступные ходы. Играйте за обе стороны по очереди.'}</div>{notice && <p role="alert">{notice}</p>}</section>
     {progress && explorationLine && <section className="card" aria-label="Выбранная линия" data-testid="selected-opening">
       <h2>{explorationLine.eco} {explorationLine.name}</h2>
