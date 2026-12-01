@@ -65,26 +65,64 @@ test('O05 training rejects wrong/illegal moves, completes, restarts and switches
 });
 
 
-test('R01 ten catalog entries, variants, mode switches and mobile width', async ({ page }) => {
-  const external: string[] = [];
+test('DATA01/R01 bounded catalog, deep search, pagination, chosen target and both colors', async ({ page, isMobile }) => {
+  const external: string[] = [], errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   page.on('request', request => {
     if (new URL(request.url()).origin !== 'http://127.0.0.1:5173') external.push(request.url());
   });
   await page.goto('/');
   await page.getByRole('button', { name: /Тренировать/ }).click();
+  const catalog = page.getByRole('region', { name: 'Каталог дебютов' });
+  await expect(catalog.getByRole('status')).toContainText('3865');
   await expect(page.getByTestId('catalog-entry')).toHaveCount(10);
-  await expect(page.getByTestId('catalog-entry').filter({ hasText: 'Вариантов: 10' })).toHaveCount(10);
-  const entry = page.getByTestId('catalog-entry').filter({ has: page.getByRole('heading', { name: 'Scandinavian Defense', exact: true }) });
-  await entry.getByRole('button', { name: 'Исследовать дебют Scandinavian Defense', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Исследование', exact: true })).toBeVisible();
+  await expect(page.getByTestId('catalog-variant')).toHaveCount(0);
+  const firstHeading = await page.getByTestId('catalog-entry').first().getByRole('heading').textContent();
+  await page.getByRole('button', { name: 'Следующие семейства', exact: true }).click();
+  await expect(page.getByTestId('catalog-entry').first().getByRole('heading')).not.toHaveText(firstHeading!);
+  await page.getByRole('searchbox').fill('b01 sCaNdInAvIaN defense');
+  const entry = page.getByTestId('catalog-entry');
+  await expect(entry).toHaveCount(1);
+  await expect(entry).toContainText('Вариантов: 45');
+  await expect(page.getByTestId('catalog-variant')).toHaveCount(10);
+  const collapse = page.getByRole('button', { name: 'Свернуть варианты Scandinavian Defense', exact: true });
+  await collapse.focus(); await page.keyboard.press('Space');
+  await expect(page.getByTestId('catalog-variant')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Раскрыть варианты Scandinavian Defense', exact: true }).focus();
+  await page.keyboard.press('Space');
+  await expect(page.getByTestId('catalog-variant')).toHaveCount(10);
+  const firstIds = await page.getByTestId('catalog-variant').evaluateAll(elements => elements.map(element => element.getAttribute('data-opening-id')));
+  await page.getByRole('button', { name: 'Следующие варианты Scandinavian Defense', exact: true }).click();
+  await expect(page.getByTestId('catalog-variant')).toHaveCount(10);
+  await expect(page.getByTestId('catalog-variant').first()).toContainText('Icelandic-Palme Gambit');
+  const nextIds = await page.getByTestId('catalog-variant').evaluateAll(elements => elements.map(element => element.getAttribute('data-opening-id')));
+  expect(nextIds.every(id => !firstIds.includes(id))).toBe(true);
+  expect(await catalog.locator('*').count()).toBeLessThan(1000);
+  const target = 'B01 Scandinavian Defense: Icelandic-Palme Gambit';
+  await page.getByRole('button', { name: `Исследовать ${target}`, exact: true }).click();
+  await expect(page.getByTestId('selected-opening')).toContainText(target);
+  await expect(page.getByTestId('opening-next')).toHaveText('e4');
+  await expect(page.getByRole('button', { name: /^Позиция после/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Каталог', exact: true }).click();
-  await page.getByRole('button', { name: 'Тренировать дебют Scandinavian Defense', exact: true }).click();
-  await expect(page.getByTestId('training-status')).toContainText('Ваш ход');
+  // Finds this variant globally even though it was on the second variant page.
+  await page.getByRole('searchbox').fill(target);
+  await expect(page.getByTestId('catalog-variant')).toHaveCount(1);
+  await page.getByRole('button', { name: `Тренировать ${target}`, exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Текущая тренировка' })).toContainText(target);
+  for (const [from, to] of [['e2','e4'], ['e4','d5'], ['c2','c4']]) await move(page, from, to, isMobile);
+  await expect(page.getByTestId('training-status')).toHaveText('Линия завершена!');
+  await page.getByRole('button', { name: /Начать заново/ }).click();
+  await expect(page.getByRole('region', { name: 'Текущая тренировка' })).toContainText(target);
+  await page.getByRole('combobox', { name: 'Ваша сторона' }).selectOption('b');
+  for (const [from, to] of [['d7','d5'], ['g8','f6'], ['e7','e6']]) await move(page, from, to, isMobile);
+  await expect(page.getByTestId('training-status')).toHaveText('Линия завершена!');
   await page.getByRole('button', { name: 'Исследовать позицию', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Исследование', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  expect(external).toEqual([]);
+  expect(external).toEqual([]); expect(errors).toEqual([]);
 });
+
 
 test('BUG-01 Ruy Lopez starts at move one, follows history and retains selection on reset', async ({ page, isMobile }) => {
   await page.goto('/');

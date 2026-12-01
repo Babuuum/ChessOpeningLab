@@ -5,36 +5,46 @@ import { compare } from './import';
 
 export interface Edge { uci: string; san: string; to: string }
 export interface OpeningNode { names: Opening[]; next: Map<string, Edge> }
-export interface OpeningIndex { nodes: Map<string, OpeningNode>; paths: Map<string, string[]> }
+export interface OpeningIndex { nodes: Map<string, OpeningNode>; paths: Map<string, string[]>; reverse: Map<string, string[]> }
 /** chess.js emits an en-passant square only if a legal capture exists. */
 export function positionKey(game: Chess): string { return game.fen().split(' ').slice(0, 4).join(' '); }
 
 export function buildIndex(openings: Opening[]): OpeningIndex {
   const nodes = new Map<string, OpeningNode>();
   const paths = new Map<string, string[]>();
+  const reverse = new Map<string, string[]>();
+  const initial = positionKey(new Chess());
   function node(key: string) {
     if (!nodes.has(key)) nodes.set(key, { names: [], next: new Map() });
     return nodes.get(key)!;
   }
   for (const opening of openings) {
     if (paths.has(opening.id) || !opening.moves.length) throw new Error(`Invalid opening id/line: ${opening.id}`);
-    const game = new Chess();
-    const keys = [positionKey(game)];
+    let key = initial;
+    const keys = [key];
     for (const uci of opening.moves) {
-      const from = positionKey(game);
       if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) throw new Error(`Invalid UCI: ${uci}`);
-      const move = game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
-      const to = positionKey(game);
-      node(from).next.set(uci, { uci, san: move.san, to });
-      node(to);
-      keys.push(to);
+      let edge = node(key).next.get(uci);
+      if (!edge) {
+        // Move legality/SAN depend on this position key, not move counters/history.
+        // Reuse already validated graph edges across prefixes and transpositions.
+        const game = new Chess(`${key} 0 1`);
+        const move = game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+        const to = positionKey(game);
+        edge = { uci, san: move.san, to };
+        node(key).next.set(uci, edge);
+        if (!reverse.has(to)) reverse.set(to, []);
+        reverse.get(to)!.push(key);
+      }
+      key = edge.to;
+      node(key);
+      keys.push(key);
     }
-    const terminal = node(positionKey(game));
-    // Several names may legitimately describe one position; retain all aliases.
-    if (!terminal.names.some(o => o.eco === opening.eco && o.name === opening.name)) terminal.names.push(opening);
+    // Keep distinct line IDs, even when ECO/name aliases share a terminal node.
+    node(key).names.push(opening);
     paths.set(opening.id, keys);
   }
-  return { nodes, paths };
+  return { nodes, paths, reverse };
 }
 
 export function resolvePosition(index: OpeningIndex, game: Chess) {
@@ -44,6 +54,20 @@ export function searchOpenings(openings: Opening[], query: string) {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   return openings.filter(o => words.every(word => `${o.eco} ${o.name}`.toLowerCase().includes(word)));
 }
+export function groupOpenings(openings: Opening[]) {
+  const groups = new Map<string, Opening[]>();
+  for (const opening of openings) {
+    const family = opening.name.split(':')[0];
+    if (!groups.has(family)) groups.set(family, []);
+    groups.get(family)!.push(opening);
+  }
+  return [...groups].sort(([a], [b]) => compare(a, b)).map(([family, variants]) => ({
+    family, name: family,
+    eco: [...new Set(variants.map(opening => opening.eco))].sort(compare).join(', '),
+    variants: variants.sort((a, b) => a.moves.length - b.moves.length || compare(a.eco, b.eco) || compare(a.name, b.name) || compare(a.id, b.id)),
+  }));
+}
+
 /** Selected-line guidance follows the viewed position, including transpositions/history. */
 export function openingProgress(index: OpeningIndex, opening: Opening, game: Chess) {
   const path = index.paths.get(opening.id);
@@ -65,11 +89,7 @@ export function trainingPlan(index: OpeningIndex, opening: Opening): TrainingPla
   const path = index.paths.get(opening.id);
   if (!path) throw new Error(`Opening not indexed: ${opening.id}`);
   const target = path[path.length - 1];
-  const reverse = new Map<string, string[]>();
-  for (const [key, node] of index.nodes) for (const edge of node.next.values()) {
-    if (!reverse.has(edge.to)) reverse.set(edge.to, []);
-    reverse.get(edge.to)!.push(key);
-  }
+  const reverse = index.reverse;
   const distance = new Map([[target, 0]]);
   const queue = [target];
   for (let i = 0; i < queue.length; i++) for (const from of reverse.get(queue[i]) ?? []) {

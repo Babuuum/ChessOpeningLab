@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Chess, type Square } from 'chess.js';
 import { navigate, position, type Promotion } from '../chess/core';
-import { families, parseTsv, selectSample, type Opening } from './import';
+import { parseTsv, selectAll, type Opening } from './import';
 import { catalog, openings, openingIndex } from './catalog';
 import { buildIndex, loadOpening, positionKey, resolvePosition, searchOpenings, startTraining, trainingComplete, trainingPlan, trainMove } from './model';
 
@@ -12,34 +12,44 @@ function fixture(name: string, pgn: string, id = name): Opening {
 const canonical = fixture('Target fixture', '1. d4 d5 2. c4 e6 3. Nf3 Nf6');
 const alternate = fixture('Transpose fixture', '1. Nf3 d5 2. d4 Nf6 3. c4 e6');
 
-describe('O01 import validation and deterministic sampling', () => {
+describe('O01 full import validation and deterministic IDs', () => {
   it('rejects illegal/empty/annotated/custom-start rows; reports source row, deduplicates exact lines', () => {
     const parsed = parseTsv('eco\tname\tpgn\nB20\tSicilian Defense\t1. e4 c5\nB20\tSicilian Defense\t1. e4 c5\nB20\tIllegal\t1. e4 e5 2. e5\nB99\tEmpty\t*\nB20\tAnnotation\t1. e4 {comment} c5\nB20\tFEN\t[FEN "fake"]\nZ99\tBad ECO\t1. d4\n');
     expect(parsed.openings).toEqual([{ eco: 'B20', name: 'Sicilian Defense', moves: ['e2e4', 'c7c5'] }]);
     expect(parsed.duplicates).toBe(1);
+    expect(parsed.validRows).toBe(2);
     expect(parsed.rejected.map(row => row.row)).toEqual([4, 5, 6, 7, 8]);
     expect(() => parseTsv('name\tpgn')).toThrow('header');
   });
-  it('ships 100 real named legal lines across ten families, with stable selection independent of input order', () => {
-    expect(openings).toHaveLength(100);
-    expect(catalog).toHaveLength(10);
-    expect(catalog.map(entry => entry.family)).toContain('Scandinavian Defense');
-    expect(catalog.every(entry => entry.variants.length === 10)).toBe(true);
-    expect(catalog.flatMap(entry => entry.variants)).toEqual(openings);
-    for (const family of families) expect(openings.filter(o => o.name.split(':')[0] === family)).toHaveLength(10);
-    expect(selectSample([...openings, ...openings])).toEqual(openings);
-    expect(selectSample([...openings].reverse())).toEqual(openings);
-    expect(new Set(openings.map(o => JSON.stringify([o.eco, o.name, o.moves]))).size).toBe(100);
-    for (const opening of openings) {
-      const game = position(loadOpening(opening, 'w'));
-      expect(resolvePosition(openingIndex, game).names.some(o => o.eco === opening.eco && o.name === opening.name)).toBe(true);
-      expect(game.history()).toHaveLength(opening.moves.length);
+  it('ships every pinned unique line with stable content IDs independent of order', async () => {
+    expect(openings).toHaveLength(3865);
+    expect(catalog).toHaveLength(149);
+    expect(catalog.flatMap(entry => entry.variants).map(opening => opening.id).sort()).toEqual(openings.map(opening => opening.id).sort());
+    expect(await selectAll([...openings].reverse())).toEqual(openings);
+    expect(await selectAll([...openings, ...openings])).toEqual(openings);
+    expect(new Set(openings.map(opening => opening.id)).size).toBe(openings.length);
+    expect(openings.every(opening => /^opening-[a-f0-9]{64}$/.test(opening.id))).toBe(true);
+    for (const [family, count] of [['Caro-Kann Defense', 110], ["King's Indian Defense", 119], ["Queen's Gambit", 1],
+      ["Queen's Gambit Accepted", 63], ["Queen's Gambit Declined", 211]] as const) {
+      expect(catalog.find(entry => entry.family === family)?.variants).toHaveLength(count);
     }
+  });
+  it('globally deduplicates file boundaries and never renumbers an existing content ID', async () => {
+    const text = 'eco\tname\tpgn\nB20\tSicilian Defense\t1. e4 c5\n';
+    const a = parseTsv(text, 'a.tsv'), b = parseTsv(text, 'b.tsv');
+    expect(await selectAll([...a.openings, ...b.openings])).toHaveLength(1);
+    const base = (await selectAll(a.openings))[0];
+    expect((await selectAll([fixture('Earlier', '1. a3'), ...a.openings])).find(opening => opening.name === base.name)?.id).toBe(base.id);
+  });
+  it('fails closed on a content ID collision', async () => {
+    const digest = vi.spyOn(globalThis.crypto.subtle, 'digest').mockResolvedValue(new ArrayBuffer(32));
+    try { await expect(selectAll([canonical, alternate])).rejects.toThrow('ID collision'); }
+    finally { digest.mockRestore(); }
   });
   it('searches case-insensitive name and ECO, including empty and no-match results', () => {
     expect(searchOpenings(openings, 'b20 sicilian').every(o => o.eco === 'B20' && o.name.startsWith('Sicilian'))).toBe(true);
     expect(searchOpenings(openings, 'b20 sicilian').length).toBeGreaterThan(0);
-    expect(searchOpenings(openings, '')).toHaveLength(100);
+    expect(searchOpenings(openings, '')).toHaveLength(openings.length);
     expect(searchOpenings(openings, 'not an opening')).toEqual([]);
   });
 });
@@ -63,6 +73,14 @@ describe('O02 position graph and transpositions', () => {
       expect(game.move({ from: edge.uci.slice(0,2), to: edge.uci.slice(2,4), promotion: edge.uci[4] }).san).toBe(edge.san);
       expect(positionKey(game)).toBe(edge.to);
     }
+  });
+  it('retains different lines with the same terminal name and rejects malformed graph input', () => {
+    const alias = { ...alternate, name: canonical.name };
+    const index = buildIndex([canonical, alias]);
+    expect(resolvePosition(index, chess('1. d4 d5 2. c4 e6 3. Nf3 Nf6')).names.map(opening => opening.id)).toEqual([canonical.id, alias.id]);
+    expect(() => buildIndex([canonical, canonical])).toThrow('Invalid opening id');
+    expect(() => buildIndex([{ ...canonical, moves: [] }])).toThrow('Invalid opening id');
+    expect(() => buildIndex([{ ...canonical, moves: ['e2e4', 'e7e5', 'e4e6'] }])).toThrow();
   });
   it('ignores move counters and unusable EP, retains turn, castling rights and legal EP', () => {
     const start = new Chess();
@@ -136,7 +154,8 @@ describe('O03 training', () => {
     // Entering this branch would require returning to the already visited initial position.
     expect(trainMove(cyclePlan, state, 'g1', 'f3')).toMatchObject({ accepted: false, state });
   });
-  it.each(openings)('can reach $eco $name for both colors without unbounded auto replies', opening => {
+  // Exhaustive coverage of all lines/colors is in scripts/check-openings.mjs.
+  it.each(catalog.filter(entry => ['English Opening', 'Sicilian Defense', 'French Defense', 'Caro-Kann Defense', 'Ruy Lopez', 'Italian Game', "Queen's Gambit Declined", "King's Indian Defense"].includes(entry.family)).map(entry => entry.variants[0]))('can reach $eco $name for both colors without unbounded auto replies', opening => {
     for (const side of ['w','b'] as const) {
       const plan = trainingPlan(openingIndex, opening);
       let state = startTraining(plan, side);

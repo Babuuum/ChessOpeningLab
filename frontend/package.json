@@ -7,10 +7,11 @@
     "dev": "vite --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
-    "test": "vitest run",
+    "test": "vitest run && node --experimental-strip-types scripts/check-openings.mjs",
     "test:e2e": "playwright test",
     "lint": "eslint .",
-    "import:openings": "node --experimental-strip-types scripts/import-openings.mjs"
+    "import:openings": "node --experimental-strip-types scripts/import-openings.mjs",
+    "benchmark:openings": "node scripts/benchmark-openings.mjs"
   },
   "dependencies": {
     "chess.js": "^1.4.0",
