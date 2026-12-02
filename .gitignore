@@ -6,3 +6,6 @@ playwright-report/
 .env.*
 !.env.example
 .playwright-mcp/
+.local-data/
+__pycache__/
+/frontend/src/statistics/pilot.generated.json
