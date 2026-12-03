@@ -4,7 +4,7 @@
 
 Статус на 2026-12-02: **DONE** — реализованный проверенный объём; **PARTIAL** —
 реализована часть либо остаётся acceptance gate; **PLANNED** — будущая работа.
-Статус этапа не означает публикацию релиза. Текущий этап — DATA-02B-01; остальные строки задают направление,
+Статус этапа не означает публикацию релиза. Текущий этап — DATA-02B-02; остальные строки задают направление,
 не обещают готовую функциональность.
 
 | Этап | Статус | Состав и критерий перехода |
@@ -13,7 +13,7 @@
 | **R0.2 — Chess core** | DONE | chess.js, история, рестарт, ориентация, исследование выбранной линии и базовая тренировка. Существующие unit/E2E регрессии; не включает будущие UX/адаптивное обучение. |
 | **UX-01/UX-02 — Board UX** | PARTIAL | Красный ореол короля при шахе/мате; переключаемые все ходы, различимые категории и безопасный условный preview. Реализация в текущем diff; desktop/mobile acceptance должен пройти Quality Gate, см. UX-01-02_REPORT.md. |
 | **R0.3a — Full Opening Database** | PARTIAL | DATA-01: все 3865 валидных уникальных линий pinned CC0, 149 семейств, стабильные content ID, глобальный поиск и ограниченный DOM. Caro-Kann, King's Indian, Queen's Gambit/Accepted/Declined, aliases и транспозиции сохранены. Реализация и Node-измерения подготовлены; browser/E2E acceptance остаётся открытой, см. DATA-01_REPORT.md. |
-| **R0.3b / DATA-02 — Statistics** | PARTIAL | DATA-02A pilot COMPLETE: 10 позиций, 84/123 покрытых продолжения; repeat 10 hits/0 requests. DATA-02B-01: локальный whitelist-экспорт, UI распределения white/draw/black и явный unknown, без смены фильтров. Browser/audit gates и условия публикации открыты; см. DATA-02B-01_REPORT.md. Массовое пополнение и дополнительные cohorts PLANNED. |
+| **R0.3b / DATA-02 — Statistics** | PARTIAL | DATA-02A pilot COMPLETE: 10 позиций, 84/123 покрытых продолжения; repeat 10 hits/0 requests. DATA-02B-01: локальный whitelist-экспорт, UI распределения white/draw/black и явный unknown, без смены фильтров. Browser/audit gates и условия публикации открыты; см. DATA-02B-01_REPORT.md. DATA-02B-02: offline full plan (5579 запросных позиций / 279 пакетов), bounded executor, journal и sharded merge подготовлены; см. DATA-02B-02_REPORT.md. Массовое пополнение и новые cohorts PLANNED, полный UI loader не реализован. |
 | **R0.3c — Backend** | PLANNED | FastAPI, PostgreSQL, Redis; API позиций и статистики, валидация, timeouts, кеш и fallback. Контракты и интеграционные тесты до подключения frontend. |
 | **R0.4 — Advanced Training** | PLANNED | Ловушки, позиционные пояснения, адаптивное обучение и повторение ошибок. Все учебные линии валидны; объяснения привязаны к позиции. Существующий проигрыватель линии — только базовая тренировка. |
 | **R0.5 — Stockfish** | PLANNED | Серверная оценка FEN, лучшие ходы/PV, фиксированные limits, ограниченный EnginePool, кеш и защита от перегрузки. Проверить права, ресурсы, hit/fallback и воспроизводимость параметров анализа. |

@@ -219,6 +219,7 @@ class StatisticsTests(unittest.TestCase):
             with patch.object(transport.opener, 'open', side_effect=error):
                 result = transport.get('lichess', {})
             self.assertEqual(result, (status, {}, None))
+            self.assertTrue(error.closed)
             self.assertNotIn('SECRET_CANARY', repr(result))
 
     def test_transport_rejects_non_json_oversize_and_invalid_json(self):

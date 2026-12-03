@@ -185,7 +185,9 @@ class Transport:
                 except (ValueError, RecursionError):
                     raise Stop('Invalid response JSON') from None
         except urllib.error.HTTPError as error:
-            return error.code, dict(error.headers), None
+            result = error.code, dict(error.headers), None
+            error.close()
+            return result
         except (urllib.error.URLError, OSError, TimeoutError, HTTPException):
             return 0, {}, None
 
@@ -203,12 +205,13 @@ def retry_after(headers, now):
 
 
 class Collector:
-    def __init__(self, root, config, transport=None, clock=time.time, sleep=time.sleep):
+    def __init__(self, root, config, transport=None, clock=time.time, sleep=time.sleep, attempt_budget=None):
         self.root, self.config, self.transport = Path(root), config, transport
         self.clock, self.sleep = clock, sleep
         self.dataset_id = 'stats-' + digest(canonical(config))
         self.directory = self.root / self.dataset_id
         self.requests = 0
+        self.attempt_budget = attempt_budget
 
     def fetch(self, position):
         params = dict(fen=position['fen'], since=self.config['since'], until=self.config['until'],
@@ -217,6 +220,8 @@ class Collector:
             params.update(variant='standard', speeds=','.join(self.config['speeds']),
                           ratings=','.join(map(str, self.config['ratings'])), recentGames=0)
         for attempt in range(3):
+            if self.attempt_budget is not None and self.requests >= self.attempt_budget:
+                raise Stop('HTTP attempt budget exhausted')
             state = load(self.root / 'rate.json') if (self.root / 'rate.json').exists() else {}
             delay = max(0, state.get('nextRequestAt', 0) - self.clock())
             if delay:
