@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline audit/merge and strictly bounded execution of sealed Explorer plans."""
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import datetime as dt
 import fcntl
 import hashlib
@@ -154,11 +154,12 @@ def summary(plan, state, values, batches):
 
 
 def run(cache, dataset_id, plan_dir, position_limit, attempt_budget, execute=False,
-        transport=None, clock=time.time, sleep=time.sleep, catalog=ROOT / 'frontend/src/openings/data.json', report=None):
+        transport=None, clock=time.time, sleep=time.sleep, catalog=ROOT / 'frontend/src/openings/data.json', report=None,
+        lock_held=False, before_attempt=None, after_response=None, snapshot_committed=None):
     if type(position_limit) is not int or not 1 <= position_limit <= 5 or type(attempt_budget) is not int or not 1 <= attempt_budget <= 15:
         raise Stop('Pilot limits: positions 1..5, attempts 1..15')
     plan, positions, batches = load_plan(plan_dir, catalog)
-    with cache_lock(cache):
+    with (nullcontext() if lock_held else cache_lock(cache)):
         rate_path = Path(cache) / 'rate.json'
         if rate_path.exists():
             rate = load(rate_path)
@@ -177,7 +178,8 @@ def run(cache, dataset_id, plan_dir, position_limit, attempt_budget, execute=Fal
         if any(row['status'] == 'INVALID' for row in state['positions'].values()):
             result['status'] = 'INVALID'
             return result
-        collector = Collector(cache, config, transport, clock, sleep, attempt_budget=attempt_budget)
+        collector = Collector(cache, config, transport, clock, sleep, attempt_budget=attempt_budget,
+                              before_attempt=before_attempt, after_response=after_response)
         pending = [p for p in positions if p['id'] not in values][:position_limit]
         current = None
         try:
@@ -191,6 +193,8 @@ def run(cache, dataset_id, plan_dir, position_limit, attempt_budget, execute=Fal
                                   dt.datetime.fromtimestamp(clock(), dt.timezone.utc).isoformat())
                 # Successful snapshots are the recovery source of truth, not the progress journal.
                 atomic(Path(cache) / dataset_id / (current['id'] + '.json'), value)
+                if snapshot_committed:
+                    snapshot_committed(current, value)
                 values[current['id']] = value
                 state['positions'][current['id']] = dict(status='COMPLETE', **coverage(current, value))
                 result['newPositions'] += 1

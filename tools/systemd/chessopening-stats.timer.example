@@ -1,0 +1,11 @@
+[Unit]
+Description=Optional daily ChessOpening Lab statistics run (owner activation required)
+
+[Timer]
+OnCalendar=*-*-* 09:00:00 UTC
+RandomizedDelaySec=5m
+Persistent=false
+Unit=chessopening-stats.service
+
+[Install]
+WantedBy=timers.target

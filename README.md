@@ -144,8 +144,8 @@ Production не использует Vite dev server и не скачивает 
 ## Пакетный pipeline статистики (DATA-02B-02)
 
 Offline-план: 5579 позиций с продолжениями из 7983, 2404 терминала не запрашиваются;
-279 пакетов до 20 позиций. С текущим кешем остаётся минимум 5569 запросов одной
-cohort. **Массовое наполнение не выполнено.** Executor по умолчанию dry-run;
+279 пакетов до 20 позиций. Актуальный cache/coverage и остаток запросов показывает
+controller status ниже (кеш может пополняться). **Массовое наполнение не выполнено.** Executor по умолчанию dry-run;
 сетевой режим требует явного `--execute`, лимита ≤5 новых позиций и бюджета ≤15
 HTTP-попыток. Общие lock/rate state и проверяемый journal сохраняют resume.
 
@@ -162,6 +162,29 @@ shards, не меняет pilot UI и не добавляет весь граф 
 явному сетевому исполнению, только `LICHESS_API_TOKEN`. Полные команды, тесты,
 coverage UNKNOWN/ZERO/KNOWN, оценки и оставшиеся gates:
 [DATA-02B-02_REPORT](docs/DATA-02B-02_REPORT.md).
+
+## Контроллер сбора (DATA-02B-03)
+
+`tools/stats_collect.py` добавляет durable UTC budgets, общий lock/cooldown,
+ограниченный manual run, crash recovery и JSON status. По умолчанию **0 HTTP**:
+
+```bash
+python3 -B tools/stats_collect.py status \
+  --dataset-id stats-a70b32d23fb0be7f3587542f52e815184187953049c6f6437c5236a8e14b71f9 \
+  --policy tools/statistics-policy.example.json
+```
+
+Профиль первых проверок: 5 позиций / 15 attempts / 120 s / 3 failures за run;
+25 позиций / 75 attempts / 5 failures за UTC день, совместно для всего кеша.
+Для сети нужны явные init policy и `--execute`; первый день init закрыт из-за
+неизвестного старого расхода. Run flags не повышают сохранённые limits.
+После init сетевые legacy CLI блокируются, offline audit/export сохраняются.
+Неоднозначный request без подтверждённого snapshot требует разбора владельцем.
+
+Systemd user templates только подготовлены — не установлены/не включены. Секрет:
+manual env `LICHESS_API_TOKEN` или private `LoadCredential` raw file, не shell `.env`
+в unit. Команды, формат журнала, tests и открытые gates:
+[DATA-02B-03_REPORT](docs/DATA-02B-03_REPORT.md).
 
 ## Полная проверка данных и измерения
 

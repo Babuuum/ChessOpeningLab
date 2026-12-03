@@ -1,0 +1,12 @@
+{
+  "maxRunPositions": 5,
+  "maxRunAttempts": 15,
+  "maxRunSeconds": 120,
+  "maxRunFailures": 3,
+  "datasetDailyPositions": 25,
+  "datasetDailyAttempts": 75,
+  "datasetDailyFailures": 5,
+  "globalDailyPositions": 25,
+  "globalDailyAttempts": 75,
+  "globalDailyFailures": 5
+}

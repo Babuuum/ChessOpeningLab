@@ -1,0 +1,15 @@
+[Unit]
+Description=ChessOpening Lab finite statistics collection
+ConditionPathExists=%h/PycharmProjects/ChessOpeningLab/.local-data/opening-stats/collection-control.json
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/PycharmProjects/ChessOpeningLab
+UMask=0077
+LoadCredential=lichess-token:%h/.config/chessopeninglab/lichess-token
+ExecStart=/usr/bin/python3 -B %h/PycharmProjects/ChessOpeningLab/tools/stats_collect.py run --execute --dataset-id stats-a70b32d23fb0be7f3587542f52e815184187953049c6f6437c5236a8e14b71f9 --positions 5 --attempts 15 --seconds 120 --failures 3 --credential-file=%d/lichess-token
+Restart=no
+KillSignal=SIGTERM
+TimeoutStartSec=150
+TimeoutStopSec=30
+NoNewPrivileges=yes

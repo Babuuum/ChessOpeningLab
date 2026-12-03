@@ -317,8 +317,21 @@ class FullPlanTests(unittest.TestCase):
             if (cache / dataset_id / 'dataset.json').exists():
                 before = (cache / dataset_id / 'checkpoint.json').read_bytes()
                 result = b.run(cache, dataset_id, target, 5, 10)
-                self.assertEqual((result['cachedPositions'], result['coveredCatalogMoves'], result['requests']), (10, 84, 0))
+                self.assertEqual(result['requests'], 0)
                 self.assertEqual(before, (cache / dataset_id / 'checkpoint.json').read_bytes())
+                # The owner's live cache grows. Keep the exact pilot oracle in an isolated
+                # copy of its ten manifest positions, never remove real collected snapshots.
+                import shutil
+                pilot_cache = Path(directory) / 'pilot-cache'
+                (pilot_cache / dataset_id).mkdir(parents=True)
+                (pilot_cache / 'collector.lock').touch()
+                shutil.copyfile(cache / dataset_id / 'dataset.json', pilot_cache / dataset_id / 'dataset.json')
+                pilot = s.manifest(ROOT / '.local-data/stats-pilot.json')
+                for position in pilot['positions']:
+                    name = position['id'] + '.json'
+                    shutil.copyfile(cache / dataset_id / name, pilot_cache / dataset_id / name)
+                isolated = b.run(pilot_cache, dataset_id, target, 5, 10)
+                self.assertEqual((isolated['cachedPositions'], isolated['coveredCatalogMoves'], isolated['requests']), (10, 84, 0))
 
 
 if __name__ == '__main__':

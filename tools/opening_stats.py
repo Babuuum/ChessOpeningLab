@@ -164,10 +164,11 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class Transport:
-    def __init__(self, token):
+    def __init__(self, token, timeout=20):
         if not re.fullmatch(r'[A-Za-z0-9_]{1,4096}', token):
             raise Stop('Invalid token format')
         self.token = token
+        self.timeout = timeout
         self.opener = urllib.request.build_opener(NoRedirect())
 
     def get(self, source, params):
@@ -176,7 +177,7 @@ class Transport:
                                                  'User-Agent': 'ChessOpeningLab-DATA02A/1.0 (local research pilot)',
                                                  'Accept': 'application/json'})
         try:
-            with self.opener.open(request, timeout=20) as response:
+            with self.opener.open(request, timeout=self.timeout() if callable(self.timeout) else self.timeout) as response:
                 raw = response.read(MAX_BODY + 1)
                 if len(raw) > MAX_BODY or response.headers.get_content_type() != 'application/json':
                     raise Stop('Invalid HTTP payload')
@@ -205,15 +206,18 @@ def retry_after(headers, now):
 
 
 class Collector:
-    def __init__(self, root, config, transport=None, clock=time.time, sleep=time.sleep, attempt_budget=None):
+    def __init__(self, root, config, transport=None, clock=time.time, sleep=time.sleep, attempt_budget=None, before_attempt=None, after_response=None):
         self.root, self.config, self.transport = Path(root), config, transport
         self.clock, self.sleep = clock, sleep
         self.dataset_id = 'stats-' + digest(canonical(config))
         self.directory = self.root / self.dataset_id
         self.requests = 0
         self.attempt_budget = attempt_budget
+        self.before_attempt, self.after_response = before_attempt, after_response
 
     def fetch(self, position):
+        if ((self.root / 'collection-policy.json').exists() or (self.root / 'collection-control.json').exists()) and self.before_attempt is None:
+            raise Stop('Managed cache requires collection controller')
         params = dict(fen=position['fen'], since=self.config['since'], until=self.config['until'],
                       moves=self.config['movesLimit'], topGames=0)
         if self.config['source'] == 'lichess':
@@ -226,21 +230,28 @@ class Collector:
             delay = max(0, state.get('nextRequestAt', 0) - self.clock())
             if delay:
                 self.sleep(delay)
+            if self.before_attempt:
+                self.before_attempt(position)
             atomic(self.root / 'rate.json', {'nextRequestAt': self.clock() + 2})
             self.requests += 1
             status, headers, body = self.transport.get(self.config['source'], params)
             if status == 200:
+                if self.after_response: self.after_response(position, status)
                 return body
             if status == 429:
                 atomic(self.root / 'rate.json', {'nextRequestAt': self.clock() + retry_after(headers, self.clock())})
+                if self.after_response: self.after_response(position, status)
                 raise Stop('HTTP 429: cooldown persisted; run stopped')
             if status in (401, 403):
+                if self.after_response: self.after_response(position, status)
                 raise Stop(f'HTTP {status}: authorization denied; no retry')
             if status == 0 or 500 <= status <= 599:
                 atomic(self.root / 'rate.json', {'nextRequestAt': self.clock() + 2 ** (attempt + 2)})
+                if self.after_response: self.after_response(position, status)
                 if attempt < 2:
                     continue
                 raise Stop('Network/server error: retry budget exhausted')
+            if self.after_response: self.after_response(position, status)
             raise Stop(f'HTTP {status}: request stopped')
         raise Stop('Retry budget exhausted')
 
