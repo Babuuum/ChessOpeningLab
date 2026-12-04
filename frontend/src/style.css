@@ -18,3 +18,10 @@
 .result-draw { background: #91a08e; }
 .result-black { background: #25352e; }
 .result-labels { line-height: 1.5; }
+
+.training-metrics { display: grid; gap: .4rem; font-size: .8rem; }
+.training-metrics > div { display: flex; justify-content: space-between; gap: .8rem; }
+.training-metrics dd { margin: 0; font-weight: 600; }
+.training-result { border-top: 1px solid #ccd6c9; margin-top: .8rem; padding-top: .4rem; font-size: .85rem; }
+.training-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.training-actions button { min-width: 0; white-space: normal; }

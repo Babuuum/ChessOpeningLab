@@ -116,27 +116,45 @@ function trainingEdges(plan: TrainingPlan, state: GameState) {
   }
   return [...resolvePosition(plan.index, game).next.values()].filter(edge => !visited.has(edge.to) && reachable.has(edge.to));
 }
-function opponentReply(plan: TrainingPlan, state: GameState): GameState {
-  if (trainingComplete(plan, state) || position(state).turn() === state.side) return state;
+function preferredTrainingEdge(plan: TrainingPlan, state: GameState) {
   const key = positionKey(position(state));
   const path = plan.index.paths.get(plan.opening.id)!;
   const preferred = plan.opening.moves[path.indexOf(key)];
-  const edge = trainingEdges(plan, state).sort((a, b) =>
+  return trainingEdges(plan, state).sort((a, b) =>
     Number(b.uci === preferred) - Number(a.uci === preferred) ||
     plan.distance.get(a.to)! - plan.distance.get(b.to)! || compare(a.uci, b.uci))[0];
+}
+
+/** A graph continuation, never an engine evaluation and never a move execution. */
+export function trainingHint(plan: TrainingPlan, state: GameState) {
+  if (state.cursor !== state.moves.length) return { available: false as const, reason: 'history', message: 'Подсказка недоступна при просмотре истории. Вернитесь в конец.' };
+  if (trainingComplete(plan, state)) return { available: false as const, reason: 'complete', message: 'Подсказка недоступна: линия завершена.' };
+  const game = position(state);
+  if (game.turn() !== state.side) return { available: false as const, reason: 'turn', message: 'Подсказка недоступна: сейчас ход соперника.' };
+  if (game.isGameOver()) return { available: false as const, reason: 'game-over', message: 'Подсказка недоступна: партия завершена.' };
+  const edge = preferredTrainingEdge(plan, state);
+  if (!edge) return { available: false as const, reason: 'no-path', message: 'В этой позиции нет доступного пути к выбранной цели без повторения позиций.' };
+  return { available: true as const, edge, message: `Подсказка: ${edge.san} (${edge.uci.slice(0, 2)} → ${edge.uci.slice(2, 4)}). Допустимый путь к выбранной позиции, не оценка силы хода.` };
+}
+
+function opponentReply(plan: TrainingPlan, state: GameState): GameState {
+  if (trainingComplete(plan, state) || position(state).turn() === state.side) return state;
+  const edge = preferredTrainingEdge(plan, state);
   if (!edge) return state;
   return play(state, edge.uci.slice(0, 2) as Square, edge.uci.slice(2, 4) as Square, edge.uci[4] as Promotion | undefined);
 }
 export function startTraining(plan: TrainingPlan, side: Color): GameState { return opponentReply(plan, createGame(side)); }
-export function trainMove(plan: TrainingPlan, state: GameState, from: Square, to: Square, promotion?: Promotion) {
-  if (state.cursor !== state.moves.length) return { state, message: 'Вы просматриваете историю. Перейдите в конец или начните заново.', accepted: false };
-  if (trainingComplete(plan, state)) return { state, message: 'Линия завершена. Выберите другую или начните заново.', accepted: false };
-  if (position(state).turn() !== state.side) return { state, message: 'Сейчас ход соперника.', accepted: false };
+export type TrainingMoveKind = 'history' | 'complete' | 'turn' | 'illegal' | 'off-target' | 'accepted';
+export interface TrainingMoveResult { state: GameState; message: string; accepted: boolean; kind: TrainingMoveKind }
+export function trainMove(plan: TrainingPlan, state: GameState, from: Square, to: Square, promotion?: Promotion): TrainingMoveResult {
+  if (state.cursor !== state.moves.length) return { state, message: 'Вы просматриваете историю. Перейдите в конец или начните заново.', accepted: false, kind: 'history' };
+  if (trainingComplete(plan, state)) return { state, message: 'Линия завершена. Выберите другую или начните заново.', accepted: false, kind: 'complete' };
+  if (position(state).turn() !== state.side) return { state, message: 'Сейчас ход соперника.', accepted: false, kind: 'turn' };
   const next = play(state, from, to, promotion);
-  if (next === state) return { state, message: 'Нелегальный ход. Соблюдайте очередь и правила.', accepted: false };
+  if (next === state) return { state, message: 'Нелегальный ход. Соблюдайте очередь и правила.', accepted: false, kind: 'illegal' };
   const edge = trainingEdges(plan, state).find(edge => edge.to === positionKey(position(next)));
-  if (!edge) return { state, message: 'Ход легален, но не ведёт к выбранной линии в этой выборке. Попробуйте другой ход.', accepted: false };
+  if (!edge) return { state, message: 'Ход легален, но в этом дереве не ведёт к выбранной цели без повторения позиций. Попробуйте другой ход.', accepted: false, kind: 'off-target' };
   const replied = opponentReply(plan, next);
   return { state: replied, message: trainingComplete(plan, replied)
-    ? 'Верно. Линия завершена.' : 'Верно. Ответ соперника взят из дебютного дерева.', accepted: true };
+    ? 'Верно. Линия завершена.' : 'Верно. Ответ соперника взят из дебютного дерева.', accepted: true, kind: 'accepted' };
 }
