@@ -2,9 +2,9 @@
 
 **Принцип:** прежде технический MVP на домашнем сервере; затем продуктовые аккаунты и монетизация; VPS — **отдельный публичный релиз**, а не инфраструктура MVP. Очередь анализа не внедряем до измеренной необходимости.
 
-Статус на 2026-12-03: **DONE** — реализованный проверенный объём; **PARTIAL** —
+Статус на 2026-12-04: **DONE** — реализованный проверенный объём; **PARTIAL** —
 реализована часть либо остаётся acceptance gate; **PLANNED** — будущая работа.
-Статус этапа не означает публикацию релиза. Текущий этап — FUNC-01; остальные строки задают направление,
+Статус этапа не означает публикацию релиза. Текущий этап — FUNC-02; остальные строки задают направление,
 не обещают готовую функциональность.
 
 | Этап | Статус | Состав и критерий перехода |
@@ -15,7 +15,7 @@
 | **R0.3a — Full Opening Database** | PARTIAL | DATA-01: все 3865 валидных уникальных линий pinned CC0, 149 семейств, стабильные content ID, глобальный поиск и ограниченный DOM. Caro-Kann, King's Indian, Queen's Gambit/Accepted/Declined, aliases и транспозиции сохранены. Реализация и Node-измерения подготовлены; browser/E2E acceptance остаётся открытой, см. DATA-01_REPORT.md. |
 | **R0.3b / DATA-02 — Statistics** | PARTIAL | DATA-02A pilot COMPLETE: 10 позиций, 84/123 покрытых продолжения; repeat 10 hits/0 requests. DATA-02B-01: локальный whitelist-экспорт, UI распределения white/draw/black и явный unknown, без смены фильтров. Browser/audit gates и условия публикации открыты; см. DATA-02B-01_REPORT.md. DATA-02B-02: offline full plan (5579 запросных позиций / 279 пакетов), bounded executor, journal и sharded merge подготовлены; см. DATA-02B-02_REPORT.md. DATA-02B-03: controlled run/status, durable UTC budgets, crash recovery и отключённые systemd templates подготовлены; native/system/browser/audit приёмка открыта, см. DATA-02B-03_REPORT.md. Массовое пополнение, scheduled activation и новые cohorts PLANNED; полный UI loader не реализован. |
 | **R0.3c — Backend** | PLANNED | FastAPI, PostgreSQL, Redis; API позиций и статистики, валидация, timeouts, кеш и fallback. Контракты и интеграционные тесты до подключения frontend. |
-| **R0.4 — Advanced Training** | PARTIAL | FUNC-01: pure graph hints за оба цвета, feedback, in-memory attempt/hint counters и completion/repeat/next line реализованы. Browser/audit acceptance открыта, см. FUNC-01_REPORT.md. Подтверждённые ловушки, пояснения, адаптивное обучение и повторение ошибок PLANNED; неподтверждённых оценок нет. |
+| **R0.4 — Advanced Training** | PARTIAL | FUNC-01: pure graph hints за оба цвета, feedback, in-memory attempt/hint counters и completion/repeat/next line реализованы. Browser/audit acceptance открыта, см. FUNC-01_REPORT.md. FUNC-02: отдельный каталог пяти проверенных ловушек, сценарная модель, подсказки, ошибки и объяснение после завершения подготовлены; см. FUNC-02_REPORT.md и открытые gates. Адаптивное обучение и повторение ошибок PLANNED; неподтверждённых оценок нет. |
 | **R0.5 — Stockfish** | PLANNED | Серверная оценка FEN, лучшие ходы/PV, фиксированные limits, ограниченный EnginePool, кеш и защита от перегрузки. Проверить права, ресурсы, hit/fallback и воспроизводимость параметров анализа. |
 | **R0.6 — MVP HOME** | PARTIAL | Production image и loopback smoke подтверждены владельцем; независимая LAN/recovery-приёмка и CI остаются открытыми (REL-04). До DONE: разрешённые LAN-проверки, restart и изолированный rollback rehearsal. |
 | **R0.7/R0.8 — Accounts & Monetization** | PLANNED | Аккаунты, прогресс, избранное, платежи и подписки. Авторизация и изоляция данных; идемпотентные webhook/entitlements, отмена/возврат и подтверждённая ценовая гипотеза. |

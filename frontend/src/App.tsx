@@ -16,9 +16,10 @@ import { openingProgress, resolvePosition, startTraining, trainingComplete, trai
 
 import { createTrainingRun, revealTrainingHint, submitTrainingAttempt, trainingOutcome, type TrainingRun, type TrainingAction } from './openings/training';
 import { TrainingPanel } from './openings/TrainingPanel';
+import { TrapMode } from './traps/TrapMode';
 
 export default function App() {
-  const [mode, setMode] = useState<'home' | 'explore' | 'training'>('home');
+  const [mode, setMode] = useState<'home' | 'explore' | 'training' | 'traps'>('home');
   const [state, setState] = useState(() => createGame());
   const [explorationLine, setExplorationLine] = useState<Opening | null>(null);
   const [trainingLine, setTrainingLine] = useState<Opening | null>(null);
@@ -177,7 +178,8 @@ export default function App() {
     <div inert={!!promotion}>
     <header><a href="#" onClick={e => { e.preventDefault(); clear(); setMode('home'); }} className="brand"><span className="brand-icon">♞</span><span>ChessOpening <b>Lab</b><small>Лаборатория дебютов</small></span></a><span className="badge">CHESS CORE · MVP</span></header>
     <div className="banner">Место для будущего баннера</div>
-    {mode === 'home' ? <main className="home"><div className="eyebrow">ОТ ПЕРВОГО ХОДА К ПОНИМАНИЮ</div><h1>Каждый ход —<br/><em>новая возможность.</em></h1><p>Исследуйте позиции и проверяйте идеи на интерактивной доске.</p><div className="mode-grid"><button className="mode-card" onClick={() => freeExplore(true)}><span>01 / СВОБОДНАЯ ДОСКА</span><h2>Исследовать ↗</h2><p>Легальные ходы, варианты и история партии.</p></button><button className="mode-card secondary" onClick={chooseTraining}><span>02 / ДЕБЮТНОЕ ДЕРЕВО</span><h2>Тренировать ↗</h2><p>Выберите реальную линию и отработайте её за обе стороны.</p></button></div></main>
+    {mode === 'home' ? <main className="home"><div className="eyebrow">ОТ ПЕРВОГО ХОДА К ПОНИМАНИЮ</div><h1>Каждый ход —<br/><em>новая возможность.</em></h1><p>Исследуйте позиции и проверяйте идеи на интерактивной доске.</p><div className="mode-grid"><button className="mode-card" onClick={() => freeExplore(true)}><span>01 / СВОБОДНАЯ ДОСКА</span><h2>Исследовать ↗</h2><p>Легальные ходы, варианты и история партии.</p></button><button className="mode-card secondary" onClick={chooseTraining}><span>02 / ДЕБЮТНОЕ ДЕРЕВО</span><h2>Тренировать ↗</h2><p>Выберите реальную линию и отработайте её за обе стороны.</p></button><button className="mode-card secondary" onClick={() => setMode('traps')}><span>03 / ТАКТИКА В ДЕБЮТЕ</span><h2>Дебютные ловушки ↗</h2><p>Найдите проверенную комбинацию и изучите её идею.</p></button></div></main>
+    : mode === 'traps' ? <TrapMode onHome={() => setMode('home')} />
     : mode === 'training' && !trainingLine ? <main className="training-picker"><h1>Тренировка дебютов</h1><p>Выберите линию. Соперник отвечает только ходами из дерева; цель — её конечная позиция.</p><label className="side-label">Ваша сторона<select aria-label="Ваша сторона" value={state.side} onChange={e => { updateGame(createGame(e.target.value as 'w'|'b')); clear(); }}><option value="w">Белые</option><option value="b">Чёрные</option></select></label><OpeningCatalog onSelect={begin} /><button onClick={() => freeExplore(true)}>Перейти к исследованию</button></main>
     : <main><div className="page-title"><div><div className="eyebrow">СВОБОДНАЯ ДОСКА</div><h1>{training ? 'Тренировка' : 'Исследование'}</h1></div><div className="page-actions"><button onClick={() => setCatalogOpen(!catalogOpen)}>Каталог</button><button onClick={chooseTraining}>Тренировка ↗</button>{training && <button onClick={() => freeExplore()}>Исследовать позицию</button>}{explorationLine && <button onClick={() => freeExplore()}>Свободная доска</button>}</div></div><div className="workspace"><section className="board-panel" aria-label="Шахматная доска"><div className="board-top"><span>◉ {state.side === 'w' ? 'Чёрные' : 'Белые'}</span><span>{training ? 'Ответы из дерева' : 'Исследуйте обе стороны'}</span></div><button className="all-moves-toggle" aria-pressed={allMoves} onClick={() => setAllMoves(value => !value)}>{allMoves ? 'Скрыть все ходы' : 'Показать все ходы'}</button><div className="board" data-testid="board" ref={boardRef} tabIndex={-1}
       onPointerDownCapture={() => { newGesture(); boardRef.current?.focus({ preventScroll: true }); }}

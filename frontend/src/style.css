@@ -25,3 +25,9 @@
 .training-result { border-top: 1px solid #ccd6c9; margin-top: .8rem; padding-top: .4rem; font-size: .85rem; }
 .training-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .training-actions button { min-width: 0; white-space: normal; }
+
+.trap-catalog { display: grid; gap: 12px; margin: 20px 0; }
+.trap-mode h1 { overflow-wrap: anywhere; }
+.trap-input { margin-top: 12px; }
+.trap-input summary { cursor: pointer; }
+.trap-input input { display: block; width: 100%; font: inherit; margin: 8px 0; padding: 8px; border: 1px solid #ccd6c9; border-radius: 6px; }

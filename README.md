@@ -69,7 +69,13 @@ FUNC-01: кнопка «Подсказка» раскрывает допусти
 history их сохраняет и отключает hints. Хранения после reload нет.
 [Контракты, тесты и оставшиеся gates FUNC-01](docs/FUNC-01_REPORT.md).
 
-Единственный источник данных: [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings),
+FUNC-02: третий режим «Дебютные ловушки» содержит пять проверенных сценариев за
+белых и чёрных. Доступны доска, клавиатурный ввод UCI, подсказка и повтор. Ошибки
+не меняют позицию; объяснение и источники открываются после прохождения.
+Состояние отдельное от обычной тренировки, без хранения после reload.
+[Источники, контракты и результаты проверок](docs/FUNC-02_REPORT.md).
+
+Источник каталога дебютов DATA-01: [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings),
 CC0-1.0, commit `3ba6b20d31b2e6125cb0e6a2e792f400717d9d39`.
 Сырые TSV a–e и лицензия включены в `frontend/data/chess-openings`;
 `source.lock.json` фиксирует SHA256, размер и Git blob каждого файла.
