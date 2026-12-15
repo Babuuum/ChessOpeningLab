@@ -109,6 +109,10 @@ EXPECTED_COMMIT="$RELEASE_COMMIT" SMOKE_BASE_URL=http://127.0.0.1:8080 \
 Smoke требует dev dependencies и Chrome на проверяющей машине, не на runtime
 сервере. Проверяет desktop/mobile, CSP/headers, release SHA, health, 404, историю,
 каталог, тренировку обоих цветов, отсутствие внешних запросов/JS errors.
+В закрытой бете вход в приложение — `/`. Режимы переключаются внутри React,
+отдельных URL нет. Caddy возвращает 404 для неизвестных путей и `/sitemap.xml`.
+`/robots.txt` запрещает обход, а HTML и заголовок X-Robots-Tag содержат noindex.
+Эти указания для роботов не ограничивают доступ и не гарантируют исключения из поиска.
 Отдельно проверить restart и recovery с ростом RestartCount при падении Caddy,
 не маскируя результат ручным compose up. Сохранить логи/результаты и base refs
 в проверенном acceptance-файле вне Git, например `/tmp/VERIFIED.txt`.

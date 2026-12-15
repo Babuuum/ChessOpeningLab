@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import process from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
@@ -26,7 +27,8 @@ try {
     });
     page.on('websocket', socket => external.push(socket.url()));
     try {
-      const root = await context.request.get(`${base.origin}/`);
+      const get = path => context.request.get(new URL(path, base.origin).href, { maxRedirects: 0 });
+      const root = await get('/');
       assert.equal(root.status(), 200);
       const html = await root.text();
       assert.match(root.headers()['content-type'], /text\/html/);
@@ -35,14 +37,26 @@ try {
       assert.equal(root.headers()['referrer-policy'], 'no-referrer');
       assert.match(root.headers()['content-security-policy'], /script-src 'self'/);
       assert.match(root.headers()['cache-control'], /no-store/);
+      assert.equal(root.headers()['x-robots-tag'], 'noindex');
       const health = await context.request.get(`${base.origin}/healthz`);
       assert.equal(health.status(), 200); assert.equal(await health.text(), 'ok');
       const release = await context.request.get(`${base.origin}/release.json`);
       assert.equal(release.status(), 200); assert.equal((await release.json()).revision, revision);
-      const deep = await context.request.get(`${base.origin}/release-smoke/deep-link`);
-      assert.equal(deep.status(), 200); assert.equal(await deep.text(), html);
-      for (const path of ['/assets/missing-release-smoke.js', '/.env', '/src/App.tsx']) {
-        assert.equal((await context.request.get(`${base.origin}${path}`)).status(), 404);
+      assert.match(release.headers()['content-type'], /^application\/json\b/);
+      const robots = await get('/robots.txt');
+      assert.equal(robots.status(), 200);
+      assert.match(robots.headers()['content-type'], /^text\/plain\b/);
+      assert.equal((await robots.text()).trim(), 'User-agent: *\nDisallow: /');
+      for (const path of [
+        '/sitemap.xml', '/release-smoke/deep-link', `/missing/${randomUUID()}`,
+        '/assets/missing-release-smoke.js', '/.env', '/.git/config', '/src/App.tsx',
+        '/node_modules/example', '/data/example', '/scripts/example', '/package.json', '/Dockerfile', '/Caddyfile',
+      ]) {
+        const missing = await get(path);
+        assert.equal(missing.status(), 404, path);
+        assert.match(missing.headers()['content-type'], /^text\/plain\b/, path);
+        assert.match(missing.headers()['cache-control'], /no-store/, path);
+        assert.doesNotMatch(await missing.text(), /<html|<!doctype/i, path);
       }
       const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"?]+)"/g)].map(match => match[1]);
       assert(assets.length > 0, 'Built HTML must reference assets');
@@ -51,7 +65,8 @@ try {
         assert.equal(response.status(), 200);
         assert.match(response.headers()['cache-control'], /immutable/);
       }
-      await page.goto(`${base.origin}/release-smoke/deep-link`);
+      await page.goto(`${base.origin}/`);
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
       await page.getByRole('button', { name: /Исследовать/ }).click();
       async function move(from, to) {
         for (const square of [from, to]) {
