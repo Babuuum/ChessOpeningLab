@@ -26,12 +26,14 @@ Playwright использует Google Chrome (channel `chrome`), мобильн
 
 ## CI
 
-`Frontend CI` проверяет push и PR в `main`, также доступен ручной запуск
-`workflow_dispatch`. Ubuntu 24.04, Node.js 22; `npm ci`, typecheck, lint, unit,
+`Frontend CI` задаёт проверки push и PR в `main` и `release/closed-beta-no-stockfish`.
+Ручной запуск описан в YAML, доступность не проверена. Ubuntu 24.04, Node.js 22; `npm ci`, typecheck, lint, unit,
 build и Playwright Chrome с системными библиотеками. При сбое сохраняется
 `playwright-failure` на 7 дней. Один mobile mouse-drag skip ожидаем; mouse проверяется
 на desktop. Секреты и переменные окружения для приложения не требуются;
-workflow устанавливает `CI=true`. Deployment отсутствует.
+workflow устанавливает `CI=true`. После E2E CI собирает Caddy из архива проверяемого SHA
+и запускает desktop/mobile smoke на loopback. Deployment отсутствует.
+[Условия запуска и допуска beta](docs/HOME_RELEASE.md).
 
 Локально повторить команды выше; браузер с системными библиотеками установить
 через `npx playwright install --with-deps chrome`. Для повторения параметров CI:

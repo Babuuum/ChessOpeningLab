@@ -2,9 +2,9 @@ name: Frontend CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, release/closed-beta-no-stockfish]
   pull_request:
-    branches: [main]
+    branches: [main, release/closed-beta-no-stockfish]
   workflow_dispatch:
 
 permissions:
@@ -14,7 +14,7 @@ jobs:
   frontend:
     name: Frontend checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     defaults:
       run:
         working-directory: frontend
@@ -53,6 +53,34 @@ jobs:
 
       - name: End-to-end tests
         run: npm run test:e2e -- --forbid-only --workers=1 --reporter=line,html
+
+      - name: Smoke packaged Caddy image on loopback
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          pin() {
+            local digest
+            digest=$(docker buildx imagetools inspect "$1" --format '{{printf "%s" .Manifest.Digest}}')
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            echo "$1@$digest"
+          }
+          NODE_IMAGE=$(pin node:22.23.5-bookworm-slim)
+          CADDY_IMAGE=$(pin caddy:2.11.9-alpine)
+          export NODE_IMAGE CADDY_IMAGE TARGET_PLATFORM=linux/amd64
+          sh infra/build-image.sh "$GITHUB_SHA"
+          image=$(docker image inspect --format '{{.Id}}' "chessopening-lab:git-$GITHUB_SHA")
+          [[ "$image" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "CI preview $GITHUB_SHA $image $NODE_IMAGE $CADDY_IMAGE"
+          container=$(docker run -d --pull=never --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --tmpfs /config:uid=10001,gid=10001 \
+            --tmpfs /data:uid=10001,gid=10001 -p 127.0.0.1:8080:8080 "$image")
+          trap 'docker rm -f "$container"' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 --max-time 3 \
+            --fail --silent --show-error http://127.0.0.1:8080/healthz
+          EXPECTED_COMMIT="$GITHUB_SHA" SMOKE_BASE_URL=http://127.0.0.1:8080 \
+            node frontend/scripts/smoke-production.mjs
 
       - name: Upload Playwright failure artifacts
         if: failure()
