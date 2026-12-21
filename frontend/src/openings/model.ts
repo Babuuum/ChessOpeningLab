@@ -153,7 +153,12 @@ export function trainMove(plan: TrainingPlan, state: GameState, from: Square, to
   const next = play(state, from, to, promotion);
   if (next === state) return { state, message: 'Нелегальный ход. Соблюдайте очередь и правила.', accepted: false, kind: 'illegal' };
   const edge = trainingEdges(plan, state).find(edge => edge.to === positionKey(position(next)));
-  if (!edge) return { state, message: 'Ход легален, но в этом дереве не ведёт к выбранной цели без повторения позиций. Попробуйте другой ход.', accepted: false, kind: 'off-target' };
+  if (!edge) {
+    const nextStep = trainingHint(plan, state).available
+      ? 'Нажмите «Подсказка», чтобы увидеть ход к цели.'
+      : 'Начните линию заново или выберите другую.';
+    return { state, message: `Ход легален, но не подходит для выбранной линии. Позиция не изменилась. ${nextStep}`, accepted: false, kind: 'off-target' };
+  }
   const replied = opponentReply(plan, next);
   return { state: replied, message: trainingComplete(plan, replied)
     ? 'Верно. Линия завершена.' : 'Верно. Ответ соперника взят из дебютного дерева.', accepted: true, kind: 'accepted' };

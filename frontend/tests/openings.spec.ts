@@ -44,7 +44,8 @@ test('O05 training rejects wrong/illegal moves, completes, restarts and switches
   // Deselect the pawn left selected after the rejected drop/click.
   await page.locator('[data-square="e2"]').first().click();
   await move(page, 'd2', 'd4', isMobile);
-  await expect(page.getByRole('alert')).toContainText('не ведёт');
+  await expect(page.getByRole('alert')).toContainText('Ход легален, но не подходит для выбранной линии.');
+  await expect(page.getByRole('alert')).toContainText('Нажмите «Подсказка»');
   await expect(page.getByTestId('fen')).toHaveText(before!);
   await move(page, 'e2', 'e4', isMobile);
   await expect(page.getByRole('button', { name: /^Позиция после/ })).toHaveCount(2);

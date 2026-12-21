@@ -86,7 +86,8 @@ try {
       await page.getByRole('button', { name: 'Тренировать C60 Ruy Lopez', exact: true }).click();
       const initial = await page.getByTestId('fen').textContent();
       await move('d2', 'd4');
-      await expect(page.getByRole('alert')).toContainText('не ведёт');
+      await expect(page.getByRole('alert')).toContainText('Ход легален, но не подходит для выбранной линии.');
+      await expect(page.getByRole('alert')).toContainText('Нажмите «Подсказка»');
       await expect(page.getByTestId('fen')).toHaveText(initial);
       await move('e2', 'e4'); await move('g1', 'f3'); await move('f1', 'b5');
       await expect(page.getByTestId('training-status')).toHaveText('Линия завершена!');

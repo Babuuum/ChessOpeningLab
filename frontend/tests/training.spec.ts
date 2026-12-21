@@ -21,6 +21,7 @@ async function start(page: Page) {
 test('FUNC01/T2,T3 preview, errors, duplicate input, hints, history and assisted result', async ({ page, isMobile }) => {
   const errors = await start(page);
   const initial = await page.getByTestId('fen').textContent();
+  await expect(page.getByRole('region', { name: 'Текущая тренировка' })).toBeVisible();
   await tap(page, 'e7', isMobile); // Only a conditional preview, not a bad move.
   await tap(page, 'e2', isMobile); // Choosing one's piece must not count an attempt.
   await expect(page.getByTestId('training-illegal')).toHaveText('0');
@@ -33,6 +34,10 @@ test('FUNC01/T2,T3 preview, errors, duplicate input, hints, history and assisted
   await move(page, 'd2', 'd4', isMobile);
   await expect(page.getByTestId('training-wrong')).toHaveText('1');
   await expect(page.getByTestId('move-feedback')).toContainText('легален');
+  await expect(page.getByTestId('move-feedback')).toContainText('Позиция не изменилась.');
+  await expect(page.getByTestId('move-feedback')).toContainText('Нажмите «Подсказка»');
+  await expect(page.getByTestId('training-hints')).toHaveText('0');
+  await expect(page.getByTestId('training-correct')).toHaveText('0');
   await expect(page.getByTestId('fen')).toHaveText(initial!);
   const hint = page.getByRole('button', { name: 'Подсказка', exact: true });
   await hint.focus(); await page.keyboard.press('Space');
@@ -53,6 +58,7 @@ test('FUNC01/T2,T3 preview, errors, duplicate input, hints, history and assisted
   await move(page, 'g1', 'f3', isMobile); await move(page, 'f1', 'b5', isMobile);
   const result = page.getByRole('region', { name: 'Результат тренировки' });
   await expect(result).toBeVisible(); await expect(result).toContainText('Ошибок: 2. Подсказок: 1.');
+  await expect(page.getByTestId('move-feedback')).toHaveText('Верно. Линия завершена.');
   await expect(page.getByTestId('training-correct')).toHaveText('3');
   await expect(page.getByTestId('training-clean')).toHaveCount(0);
   await expect(hint).toBeDisabled();
