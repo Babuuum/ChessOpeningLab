@@ -1,0 +1,17 @@
+.review-link { margin: 18px 0; font-weight: 600 }
+.pg-review { margin: 20px auto 60px; max-width: 1080px; line-height: 1.5; overflow-wrap: anywhere }
+.pg-review h1 { font-size: clamp(30px,5vw,46px) }
+.pg-review h2 { font-size: 21px; margin: 0 }
+.pg-columns { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap:20px; align-items:start }
+.pg-columns .card { min-width:0; margin-bottom:16px }
+.pg-columns label,.pg-review small { display:block; margin:12px 0 }
+.pg-columns textarea,.pg-columns input,.pg-columns select { max-width:100%; min-width:0; font:inherit; color:inherit; background:#f6f8f3; border:1px solid #c6d3c7; border-radius:8px; padding:9px }
+.pg-columns input,.pg-columns textarea {display:block;width:100%;margin-top:5px}
+.pg-columns button {max-width:100%;white-space:normal}
+.pg-actions {display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px}
+.pg-actions button {padding:9px 11px}
+.pg-guide {background:#e8efe2}
+.pg-board {width:100%;max-width:460px;margin:auto}
+.pg-review [role=alert] {color:#963518}
+.pg-review summary {cursor:pointer}
+@media(max-width:780px){.pg-columns{grid-template-columns:minmax(0,1fr);gap:0}.pg-review .card{padding:14px}}
