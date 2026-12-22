@@ -26,6 +26,57 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Validate release tooling offline
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B - <<'PYTHON'
+          from collections import Counter
+          import unittest
+
+          minimums = {"infra.test_release": 4, "infra.test_portable_image": 12}
+
+
+          def leaves(suite):
+              for entry in suite:
+                  if isinstance(entry, unittest.TestSuite):
+                      yield from leaves(entry)
+                  else:
+                      yield entry
+
+
+          class CensusResult(unittest.TextTestResult):
+              def __init__(self, *args, **kwargs):
+                  super().__init__(*args, **kwargs)
+                  self.executed = Counter()
+
+              def startTest(self, test):
+                  super().startTest(test)
+                  self.executed[test.id()] += 1
+
+
+          loader = unittest.TestLoader()
+          suites = {name: loader.loadTestsFromName(name) for name in minimums}
+          if loader.errors:
+              raise SystemExit("Release validation test loading failed")
+
+          for name, suite in suites.items():
+              collected = Counter(test.id() for test in leaves(suite))
+              count = sum(collected.values())
+              if (count < minimums[name] or count != suite.countTestCases()
+                      or any(not key.startswith(name + ".") or copies != 1
+                             for key, copies in collected.items())):
+                  raise SystemExit(f"{name}: invalid test census ({count} collected)")
+              result = unittest.TextTestRunner(
+                  verbosity=2, resultclass=CensusResult
+              ).run(suite)
+              if (not result.wasSuccessful() or result.testsRun != count
+                      or result.executed != collected or result.skipped
+                      or result.expectedFailures or result.unexpectedSuccesses):
+                  raise SystemExit(f"{name}: release validation failed")
+          PYTHON
+
       - name: Set up Node.js
         uses: actions/setup-node@v7.1.0
         with:
