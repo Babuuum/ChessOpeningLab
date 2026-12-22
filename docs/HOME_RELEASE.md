@@ -286,3 +286,75 @@ docker compose --env-file rollback.env -f rollback/compose.home.yaml up -d --no-
 backup остановить сервис: `docker compose --env-file server.env -f compose.home.yaml stop frontend`.
 Нет migrations/volume data. Reload сбрасывает историю; открытым вкладкам после
 upgrade/rollback требуется reload. Логи могут содержать IP/URL — просмотреть перед передачей.
+
+## Portable v2 — проверка идентичности образа (по отдельному решению)
+
+Команды v1 `pack` и `verify` сохраняют прежние правила. Для v2 доставить
+проверенные `infra/release-bundle.py` и `infra/portable_image.py` вместе,
+закрепить их SHA256 отдельно. В комплект v1 второй модуль не входит.
+Проверить целостность всего комплекта, evidence и конфигурацию по-прежнему
+обязательно. Для candidate и prior отдельно взять SHA256 исходного tar,
+полный Git SHA и платформу из доверенного журнала вне пакета. При расхождении
+остановиться. Не пересохранять tar, не пересобирать prior.
+
+Пример автономной проверки сохранённого prior (Bash, Python 3.11+).
+`PRIOR_COMPOSE` должен указывать на сохранённый прежний файл. Приведённый
+хеш получен из Git на указанной ревизии. Перед допуском независимо подтвердить
+его по записи рабочего сервера, включая проверку применённых overrides.
+
+```bash
+prior=(
+  "$PRIOR_TAR"
+  --sha256 8b230f06f58623bbfc7971d6da209b8301509c6f355609c6dc0989b6958e9a8c
+  --revision 85d5b9083374dcadfbd8344c364b296207d3342e
+  --platform linux/amd64
+  --prior-config-id sha256:ddc0a58465f52f563e652da46e57fa44e35a7c6a54ed59c747482d48670b5cd0
+  --prior-compose "$PRIOR_COMPOSE"
+  --prior-compose-sha256 0a2d0143659b2ab14dc19d799d0442adb83829ab26689927ba98de51e9787f39
+)
+python3 infra/release-bundle.py verify-portable-archive "${prior[@]}"
+python3 infra/release-bundle.py verify-portable-archive "$CANDIDATE_TAR" \
+  --sha256 "$APPROVED_SHA256" --revision "$APPROVED_REVISION" --platform linux/amd64
+```
+
+Профиль принимает простой tar до 2 GiB, до 512 записей, JSON до 2 MiB.
+Проверка идёт без распаковки на диск. В OCI layout 1.0.0 допускается ровно
+один прямой image manifest. Смешанные индексы, вложенные индексы и attestations
+отклоняются. SHA256 index.json считается по исходным байтам. Для manifest,
+config и каждого слоя проверяются digest и размер. Суммарно до 1 GiB слоёв
+в архиве и до 3 GiB после декодирования raw/gzip с учётом повторов.
+Порядок и повторы diffID обязательны. Дополнительные blobs проверяются по
+именам и не дают допустимых ID. Docker manifest.json при наличии должен
+согласоваться с OCI по config и списку слоёв. Самостоятельно он недостаточен.
+
+Сохранённый prior даёт 14 слоёв, 11 различных. Его index равен
+`sha256:8f3ed84504da666bf739ea78f6f8f8974dcc75797a581e8b6d04637546062409`,
+manifest равен
+`sha256:63e9a10c45c1cb26d3e90979459f68f1766dd6a0758f653da1280d54490858c6`
+(Fedora Docker 29), config совпадает с прежним Ubuntu ID выше.
+Сохранить JSON проверки с отдельными полями archiveSHA256, index, manifest,
+config, layers, diffIDs и rollback. У candidate должен быть другой config.
+
+Только после допуска владельца под блокировкой на изолированном движке
+использовать `load-portable` с теми же аргументами вместо
+`verify-portable-archive`. Команда меняет локальное хранилище Docker.
+Она передаёт в stdin Docker проверенный приватный снимок tar без тегов
+(нужно до 2 GiB временного места), требует единственный ответ
+`Loaded image ID: sha256:…` и запрашивает inspect по этому ID.
+Допускается только точное совпадение .Id с полученным ID и одним из трёх
+проверенных digest, при совпадении linux/amd64, revision и всех RootFS.Layers.
+Записать engineID отдельно для каждого хоста. При другом формате ответа,
+ошибке или таймауте считать состояние неизвестным, остановиться и сверить
+его без повторной загрузки.
+
+Для автономной сверки доверенной записи добавить к аргументам архива
+в команде `verify-portable-loaded` параметры `--loaded-sha256` (SHA256
+переданных байтов), `--loaded-id` (полный ID из журнала загрузки) и
+`--inspect` (файл с массивом из одного результата docker image inspect).
+Файлы сами по себе не доказывают факт загрузки. Хранить inspect приватно.
+Перед переключением и откатом повторно сверить хеш прежнего Compose,
+исходный prior tar, config и закреплённый на целевом хосте engineID.
+В Compose использовать проверенный локальный engineID. На прежнем Ubuntu
+требуется закреплённый прежний ID. Смена ID требует нового допуска.
+Правила блокировки, проверки здоровья и единственной попытки отката выше
+остаются в силе.

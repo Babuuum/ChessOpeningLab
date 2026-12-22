@@ -95,8 +95,30 @@ if __name__ == '__main__':
     group = pack.add_mutually_exclusive_group(required=True)
     group.add_argument('--previous', type=Path, help='Previous verified bundle')
     group.add_argument('--first-release', action='store_true', help='No rollback image exists yet')
+    for action in ('verify-portable-archive', 'load-portable', 'verify-portable-loaded'):
+        portable = sub.add_parser(action, allow_abbrev=False)
+        portable.add_argument('archive', type=Path)
+        portable.add_argument('--sha256', required=True)
+        portable.add_argument('--revision', required=True)
+        portable.add_argument('--platform', required=True, choices=['linux/amd64'])
+        portable.add_argument('--prior-config-id')
+        portable.add_argument('--prior-compose', type=Path)
+        portable.add_argument('--prior-compose-sha256')
+        if action == 'verify-portable-loaded':
+            portable.add_argument('--inspect', type=Path, required=True)
+            portable.add_argument('--loaded-id', required=True)
+            portable.add_argument('--loaded-sha256', required=True)
     args = parser.parse_args()
-    if args.command == 'verify':
+    if args.command.startswith('verify-portable-') or args.command == 'load-portable':
+        import portable_image
+        import tarfile
+        import zlib
+        try:
+            print(json.dumps(portable_image.command(args), indent=2))
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError,
+                tarfile.TarError, zlib.error, subprocess.SubprocessError) as error:
+            parser.error(str(error) if type(error) is ValueError else 'Invalid portable input')
+    elif args.command == 'verify':
         print(json.dumps(verify(args.directory), indent=2))
     else:
         if not re.fullmatch(r'sha256:[a-f0-9]{64}', args.image):
